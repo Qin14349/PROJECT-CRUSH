@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+<title>Your Computer Engineering Crushiecakes</title>
+<style>
+  :root{
+    --bg:#000;
+    --btn-dark:#333;
+    --btn-fn:#A5A5A5;
+    --btn-op:#FF9500;
+    --text:#fff;
+    --display-h:110px;
+    --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);font-family:var(--font-sans);-webkit-user-select:none;user-select:none}
+  .wrap{max-width:420px;margin:24px auto;padding:18px;box-sizing:border-box}
+  .calculator{background:transparent;border-radius:18px;overflow:hidden}
+  .display{
+    height:var(--display-h);
+    background:transparent;color:var(--text);
+    font-size:26px;padding:18px;text-align:right;display:flex;align-items:flex-end;justify-content:flex-end;
+    box-sizing:border-box;white-space:pre-wrap;word-break:break-word
+  }
+  .display .line{width:100%;padding-bottom:6px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}
+  button{
+    border:0;border-radius:14px;padding:14px 0;font-size:24px;color:var(--text);
+    outline:none;box-shadow:none;touch-action:manipulation;
+  }
+  .btn-num{background:var(--btn-dark)}
+  .btn-fn{background:var(--btn-fn);color:#000}
+  .btn-op{background:var(--btn-op)}
+  .btn-wide{grid-column:span 2;border-radius:20px;text-align:left;padding-left:28px}
+  /* small helper for the processing text */
+  .muted{opacity:.85;font-size:18px;color:#ddd}
+  /* responsive adjustments */
+  @media (max-width:420px){
+    .wrap{margin:12px}
+    :root{--display-h:120px}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="calculator" role="application" aria-label="Calculator">
+      <div id="display" class="display" aria-live="polite"><div class="line" id="displayText">0</div></div>
+      <div class="grid" id="buttons">
+        <!-- row 1 -->
+        <button class="btn-fn" data-key="AC">AC</button>
+        <button class="btn-fn" data-key="+/-">+/-</button>
+        <button class="btn-fn" data-key="%">%</button>
+        <button class="btn-op" data-key="÷">÷</button>
+        <!-- row 2 -->
+        <button class="btn-num" data-key="7">7</button>
+        <button class="btn-num" data-key="8">8</button>
+        <button class="btn-num" data-key="9">9</button>
+        <button class="btn-op" data-key="×">×</button>
+        <!-- row 3 -->
+        <button class="btn-num" data-key="4">4</button>
+        <button class="btn-num" data-key="5">5</button>
+        <button class="btn-num" data-key="6">6</button>
+        <button class="btn-op" data-key="-">-</button>
+        <!-- row 4 -->
+        <button class="btn-num" data-key="1">1</button>
+        <button class="btn-num" data-key="2">2</button>
+        <button class="btn-num" data-key="3">3</button>
+        <button class="btn-op" data-key="+">+</button>
+        <!-- row 5 -->
+        <button class="btn-num btn-wide" data-key="0">0</button>
+        <button class="btn-num" data-key=".">.</button>
+        <button class="btn-op" data-key="=">=</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- audio element: place your MP3 in the same repo and name it song.mp3 -->
+  <audio id="song" src="song.mp3" preload="auto"></audio>
+
+<script>
+/*
+  Behavior:
+  - When = is pressed:
+    * start audio.play() (user gesture allows autoplay on mobile)
+    * show animated "Processing..." for 6720 ms
+    * then show lyrics line-by-line with given timings
+  - If audio fails to load, display "Song not found in repository!" on display.
+*/
+
+const displayText = document.getElementById('displayText');
+const buttons = document.getElementById('buttons');
+const audio = document.getElementById('song');
+
+// Lyrics & timings (ms) — exactly as you asked
+const lyrics = [
+  "ikaw lang at ikaw",
+  "ang sinisigaw",
+  "ng puso kong 'di mapakali",
+  "ikaw lang at ikaw",
+  "ang sinisigaw",
+  "pag-ibig ko'y sana mapansin",
+  "ikaw lang at ikaw",
+  "ang sinisigaw",
+  "ng puso kong 'di mapakali",
+  "ikaw lang at ikaw",
+  "ang sinisigaw",
+  "IKAW NGALANG NGANI"
+];
+const timings = [2500,2500,4000,2500,2400,3500,2500,2500,4000,2500,2400,5000];
+
+// Calculator state for numeric entry (keeps core UI behaviour for numbers)
+let current = "";
+let total = 0;
+let operator = "";
+let resetNext = false;
+
+// Helper: update display
+function setDisplay(text){
+  displayText.textContent = text;
+}
+
+// Button handling
+buttons.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const key = btn.dataset.key;
+  handleKey(key);
+});
+
+function handleKey(key){
+  if(key === "AC"){
+    current = ""; total = 0; operator = ""; resetNext = false;
+    setDisplay("0");
+    if(!audio.paused) audio.pause(); audio.currentTime = 0;
+    return;
+  }
+  if(["+","-","×","÷"].includes(key)){
+    if(current!==""){
+      total = parseFloat(current);
+      operator = key;
+      resetNext = true;
+    }
+    return;
+  }
+  if(key === "+/-"){
+    if(current){
+      current = current.startsWith("-") ? current.slice(1) : "-" + current;
+      setDisplay(current);
+    }
+    return;
+  }
+  if(key === "%"){
+    if(current){
+      current = String(parseFloat(current) / 100);
+      setDisplay(current);
+    }
+    return;
+  }
+  if(key === "="){
+    // start audio and processing
+    startSequence();
+    return;
+  }
+  // numbers and dot
+  if(resetNext){
+    current = "";
+    resetNext = false;
+  }
+  if(key === "." && current.includes(".")) return;
+  current += key;
+  setDisplay(current);
+}
+
+// Sequence: play audio -> processing animation (6.72s) -> lyrics
+let processingInterval = null;
+function startSequence(){
+  // clear any running intervals/timeouts
+  if(processingInterval) { clearInterval(processingInterval); processingInterval = null; }
+  // Attempt to play audio (this is a user gesture — should be allowed)
+  audio.play().catch(err=>{
+    // playback failed — show helpful message
+    console.warn("Audio play failed:", err);
+    setDisplay("Song not found in repository!");
+    return;
+  });
+
+  // Animated Processing... (dots)
+  let dots = 0;
+  setDisplay("Processing");
+  processingInterval = setInterval(()=>{
+    dots = (dots + 1) % 4;
+    const dotsStr = ".".repeat(dots);
+    setDisplay("Processing" + dotsStr);
+  }, 500);
+
+  // After 6.72s stop processing animation and start lyrics
+  setTimeout(()=>{
+    if(processingInterval){ clearInterval(processingInterval); processingInterval = null; }
+    setDisplay(""); // clear and begin lyrics
+    showLyricsSequentially(0);
+  }, 6720);
+}
+
+function showLyricsSequentially(index){
+  if(index >= lyrics.length){
+    // finished
+    // optionally fade out audio gently if available
+    try {
+      if(!audio.paused){
+        // attempt a gentle fade out
+        const fadeDuration = 2000;
+        const startVol = audio.volume || 1.0;
+        const steps = 20;
+        let step = 0;
+        const fade = setInterval(()=>{
+          step++;
+          audio.volume = Math.max(0, startVol * (1 - step/steps));
+          if(step >= steps){
+            clearInterval(fade);
+            audio.pause();
+            audio.currentTime = 0;
+            audio.volume = startVol;
+          }
+        }, Math.round(fadeDuration/steps));
+      }
+    } catch(e){ /* ignore */ }
+    // reset calculator flags
+    resetNext = true;
+    current = "";
+    operator = "";
+    total = 0;
+    return;
+  }
+  setDisplay(lyrics[index]);
+  const delay = timings[index] || 2000;
+  setTimeout(()=> showLyricsSequentially(index + 1), delay);
+}
+
+/* Extra: if audio loading gives an error (file not found), notify user.
+   Some browsers show a console error for 404; we catch via 'error' event.
+*/
+audio.addEventListener('error', ()=>{
+  // if user presses = and audio fails, we display message. but detect early too:
+  console.warn("Audio element error: could not load song.mp3");
+  // if display currently says Processing, replace it
+  const cur = displayText.textContent || "";
+  if(cur.toLowerCase().includes("processing") || cur === "") {
+    setDisplay("Song not found in repository!");
+  }
+});
+
+</script>
+</body>
+</html>
